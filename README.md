@@ -124,3 +124,5 @@ To refresh the dataset, run `python scripts/fetch_uns_data.py`.
 Proyek ini dilisensikan di bawah [MIT License](LICENSE). Data mentah institusional merupakan hak milik publik **Universitas Sebelas Maret (UNS)** yang dipublikasikan secara terbuka melalui [spmb.uns.ac.id](https://spmb.uns.ac.id).
 
 This project is licensed under the [MIT License](LICENSE). The raw institutional data is the public property of **Universitas Sebelas Maret (UNS)** as published openly via [spmb.uns.ac.id](https://spmb.uns.ac.id).
+
+> **Unofficial / tidak resmi:** not affiliated with the university or SNPMB. Admissions data © the respective institutions (attributed to source); the MIT licence covers this site's code and original compilation only. Always verify figures on the official portal.

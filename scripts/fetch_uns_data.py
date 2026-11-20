@@ -14,6 +14,13 @@ import json
 import csv
 import os
 
+def _csv_safe(value):
+    """Neutralise spreadsheet formula injection in exported CSV cells."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", chr(9), chr(13)):
+        return chr(39) + value
+    return value
+
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -102,6 +109,23 @@ def determine_rumpun(nama, fac_short, category):
         return 'Soshum'
     return 'Soshum'
 
+
+def _safe_uns_url(url):
+    """Only republish https://*.uns.ac.id URLs from upstream HTML (audit C-L9).
+
+    A compromised/changed upstream page must not be able to inject
+    javascript:/off-site hrefs into the dataset the site renders.
+    """
+    from urllib.parse import urlparse
+    if not url:
+        return ""
+    if url.startswith("/"):
+        url = "https://spmb.uns.ac.id" + url
+    u = urlparse(url)
+    if u.scheme == "https" and u.hostname and (u.hostname == "uns.ac.id" or u.hostname.endswith(".uns.ac.id")):
+        return url
+    return ""
+
 def fetch_data():
     all_prodi = []
     
@@ -109,7 +133,10 @@ def fetch_data():
         print(f"Fetching {category} from {url}...")
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
         try:
-            html = urllib.request.urlopen(req, timeout=20).read().decode('utf-8', errors='ignore')
+            raw = urllib.request.urlopen(req, timeout=20).read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise ValueError('Upstream response exceeds 8 MiB cap')
+            html = raw.decode('utf-8', errors='ignore')
         except Exception as e:
             print(f"Error fetching {category}: {e}")
             continue
@@ -127,7 +154,7 @@ def fetch_data():
             if len(tds) < 5:
                 continue
                 
-            nama = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', tds[1])).strip()
+            nama = _html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', tds[1]))).strip()
             jenjang_raw = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', tds[2])).strip()
             jenjang_match = re.search(r'\b(S1|D3|D4|S2|S3|Profesi|Spesialis)\b', jenjang_raw, re.I)
             jenjang = jenjang_match.group(1).upper() if jenjang_match else jenjang_raw
@@ -165,7 +192,7 @@ def fetch_data():
                 file_td = tds[7] if len(tds) > 7 else ""
                 
             link_file_match = re.search(r'href=["\'](.*?)["\']', file_td)
-            link_file = ("https://spmb.uns.ac.id" + link_file_match.group(1)) if link_file_match else ""
+            link_file = _safe_uns_url(link_file_match.group(1)) if link_file_match else ""
             
             all_links = re.findall(r'href=["\'](.*?)["\']', r)
             website = ""
@@ -197,6 +224,8 @@ def fetch_data():
                     if 'uns.ac.id' in l and 'spmb.uns.ac.id' not in l:
                         website = l
                         break
+
+            website = _safe_uns_url(website)
 
             # Create clean slug ID
             slug_name = re.sub(r'[^a-z0-9]+', '-', nama.lower()).strip('-')
@@ -311,7 +340,7 @@ def save_outputs(prodi_list):
             row = {k: p.get(k, '') for k in fieldnames}
             row['akreditasi_internasional'] = ", ".join(p.get('akreditasi_internasional', []))
             row['deskripsi'] = p.get('profil', {}).get('deskripsi', {}).get('id', '')
-            writer.writerow(row)
+            writer.writerow({k: _csv_safe(v) for k, v in row.items()})
     print(f"Saved: {csv_path}")
 
 if __name__ == "__main__":
