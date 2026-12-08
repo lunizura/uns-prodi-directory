@@ -2,6 +2,9 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
+  <!-- CSP (audit Batch C M3): GitHub Pages cannot set headers, so policy ships as meta.
+       'unsafe-inline' is required by the inline app script/handlers and 'unsafe-eval' by the Tailwind Play JIT compiler; connect/object/base are locked to self/none. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https://spmb.uns.ac.id; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Direktori Program Studi dan Akreditasi UNS</title>
   <meta name="description" content="Direktori lengkap program studi, peringkat akreditasi nasional dan internasional, daya tampung, serta fakultas di Universitas Sebelas Maret (UNS).">
@@ -24,7 +27,10 @@
   
   <link rel="icon" href="assets/logo-uns.png" type="image/png">
   <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind Play CDN pinned to 3.4.17 (audit Batch C M3). No SRI: this CDN sends no
+       CORS headers, so an integrity hash makes browsers block the script. Long-term fix
+       is a vendored/precompiled Tailwind build. -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Google Fonts: Inter / Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -400,6 +406,40 @@
   <!-- Script to load data and handle interactive UI -->
   <script src="data/uns_prodi.js"></script>
   <script>
+
+    // --- Security helpers (audit Batch C M2): dataset fields are untrusted input.
+    // Every dataset value interpolated into innerHTML goes through escapeHtml();
+    // outbound links through safeUrl() (https-only) and colours through safeColor().
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+    function safeUrl(value, fallback = '#') {
+      try {
+        const url = new URL(String(value ?? ''));
+        return url.protocol === 'https:' ? url.href : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function safeColor(value, fallback = '#0284c7') {
+      const color = String(value ?? '').trim();
+      return /^#[0-9a-fA-F]{3,8}$/.test(color) || /^[a-zA-Z]{3,20}$/.test(color) ? color : fallback;
+    }
+
+    // Card/row clicks use data-prodi-id + delegation instead of interpolating
+    // dataset IDs into inline onclick attributes (audit Batch C M2).
+    document.addEventListener('click', (event) => {
+      const copyBtn = event.target.closest('[data-copy-id]');
+      if (copyBtn) {
+        if (typeof copyProdiLink === 'function') copyProdiLink(copyBtn.getAttribute('data-copy-id'));
+        return;
+      }
+      if (event.target.closest('a')) return;
+      const el = event.target.closest('[data-prodi-id]');
+      if (el && typeof openProdiModal === 'function') openProdiModal(el.getAttribute('data-prodi-id'));
+    });
     // i18n Dictionary
     const I18N = {
       id: {
@@ -1066,14 +1106,14 @@
       document.getElementById('modal-fakultas-name').textContent = item.fakultas;
 
       const accVal = document.getElementById('modal-acc-val');
-      accVal.innerHTML = `<span class="px-2 py-0.5 rounded-lg text-xs font-semibold ${getAccreditationBadgeClass(item.akreditasi)}">${item.akreditasi} ${item.akreditasi_skor ? `(${item.akreditasi_skor})` : ''}</span>`;
+      accVal.innerHTML = `<span class="px-2 py-0.5 rounded-lg text-xs font-semibold ${getAccreditationBadgeClass(item.akreditasi)}">${escapeHtml(item.akreditasi)} ${item.akreditasi_skor ? `(${escapeHtml(item.akreditasi_skor)})` : ''}</span>`;
 
       document.getElementById('modal-quota-val').textContent = item.daya_tampung || '-';
       document.getElementById('modal-loc-val').textContent = item.lokasi_kampus || '-';
 
       const intlVal = document.getElementById('modal-intl-val');
       if (item.akreditasi_internasional && item.akreditasi_internasional.length > 0) {
-        intlVal.innerHTML = item.akreditasi_internasional.map(i => `<span class="inline-block px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-300 font-semibold text-[10px] mr-1 mb-1">${i}</span>`).join('');
+        intlVal.innerHTML = item.akreditasi_internasional.map(i => `<span class="inline-block px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-300 font-semibold text-[10px] mr-1 mb-1">${escapeHtml(i)}</span>`).join('');
       } else {
         intlVal.textContent = '-';
       }
@@ -1090,7 +1130,7 @@
       fokusList.innerHTML = fokusItems.map(f => `
         <li class="flex items-start bg-slate-50 border border-slate-200/70 rounded-lg p-2.5 text-slate-700">
           <svg class="w-4 h-4 text-sky-600 mr-2 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-          <span>${f}</span>
+          <span>${escapeHtml(f)}</span>
         </li>
       `).join('');
 
@@ -1100,14 +1140,14 @@
       careerTags.innerHTML = careerItems.map(c => `
         <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-200">
           <svg class="w-3 h-3 text-sky-500 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          ${c}
+          ${escapeHtml(c)}
         </span>
       `).join('');
 
       // Buttons
       const websiteBtn = document.getElementById('modal-btn-website');
       if (item.website) {
-        websiteBtn.href = item.website;
+        websiteBtn.href = safeUrl(item.website);
         websiteBtn.classList.remove('hidden');
       } else {
         websiteBtn.classList.add('hidden');
@@ -1115,7 +1155,7 @@
 
       const skBtn = document.getElementById('modal-btn-sk');
       if (item.link_sk_akreditasi) {
-        skBtn.href = item.link_sk_akreditasi;
+        skBtn.href = safeUrl(item.link_sk_akreditasi);
         skBtn.classList.remove('hidden');
       } else {
         skBtn.classList.add('hidden');
@@ -1214,35 +1254,35 @@
       gridContainer.innerHTML = filtered.map(item => {
         const intlBadges = (item.akreditasi_internasional || []).map(intl => `
           <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
-            ${intl}
+            ${escapeHtml(intl)}
           </span>
         `).join('');
 
         const isPsdku = item.lokasi_kampus && item.lokasi_kampus.includes('PSDKU');
 
         return `
-          <div onclick="openProdiModal('${item.id}')" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-md hover:border-sky-300 transition p-5 flex flex-col justify-between group cursor-pointer relative">
+          <div data-prodi-id="${escapeHtml(item.id)}" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-md hover:border-sky-300 transition p-5 flex flex-col justify-between group cursor-pointer relative">
             <div>
               <!-- Header badges -->
               <div class="flex items-center justify-between gap-2 mb-2.5">
                 <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
                   <span class="px-2.5 py-0.5 rounded-md text-xs font-bold border ${getJenjangBadgeColor(item.jenjang)}">
-                    ${item.jenjang}
+                    ${escapeHtml(item.jenjang)}
                   </span>
-                  ${item.kode_prodi ? `<span class="text-[11px] font-mono text-slate-400">#${item.kode_prodi}</span>` : ''}
+                  ${item.kode_prodi ? `<span class="text-[11px] font-mono text-slate-400">#${escapeHtml(item.kode_prodi)}</span>` : ''}
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                    ${item.rumpun}
+                    ${escapeHtml(item.rumpun)}
                   </span>
                 </div>
                 <span class="px-2.5 py-0.5 rounded-lg text-xs font-semibold ${getAccreditationBadgeClass(item.akreditasi)}">
-                  ${item.akreditasi} ${item.akreditasi_skor ? `(${item.akreditasi_skor})` : ''}
+                  ${escapeHtml(item.akreditasi)} ${item.akreditasi_skor ? `(${escapeHtml(item.akreditasi_skor)})` : ''}
                 </span>
               </div>
 
               <!-- Program Name & Indicator -->
               <div class="flex items-start justify-between gap-2">
                 <h3 class="text-base font-bold text-slate-900 group-hover:text-sky-700 transition leading-snug">
-                  ${item.nama_prodi}
+                  ${escapeHtml(item.nama_prodi)}
                 </h3>
                 <span class="text-slate-300 group-hover:text-sky-600 transition shrink-0 mt-0.5" title="${t.card_view_detail}">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
@@ -1251,14 +1291,14 @@
 
               <!-- Faculty -->
               <div class="mt-1 flex items-center space-x-1.5 text-xs text-slate-500">
-                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">${item.fakultas_singkatan}</span>
-                <span class="truncate">${item.fakultas}</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">${escapeHtml(item.fakultas_singkatan)}</span>
+                <span class="truncate">${escapeHtml(item.fakultas)}</span>
               </div>
 
               <!-- Location Tag if PSDKU -->
               ${isPsdku ? `
                 <div class="mt-2 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 inline-block">
-                  ${item.lokasi_kampus}
+                  ${escapeHtml(item.lokasi_kampus)}
                 </div>
               ` : ''}
 
@@ -1269,19 +1309,19 @@
             <!-- Card Bottom: Quota & Links -->
             <div class="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
               <div class="text-slate-500">
-                ${t.card_quota} <strong class="text-slate-800">${item.daya_tampung || '-'}</strong>
+                ${t.card_quota} <strong class="text-slate-800">${escapeHtml(item.daya_tampung || '-')}</strong>
               </div>
-              <div class="flex items-center space-x-1.5" onclick="event.stopPropagation()">
-                <button onclick="copyProdiLink('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="${t.card_copy_title}">
+              <div class="flex items-center space-x-1.5">
+                <button data-copy-id="${escapeHtml(item.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="${t.card_copy_title}">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                 </button>
                 ${item.link_sk_akreditasi ? `
-                  <a href="${item.link_sk_akreditasi}" target="_blank" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-700 hover:bg-slate-100 transition" title="${t.card_sk_title}">
+                  <a href="${escapeHtml(safeUrl(item.link_sk_akreditasi))}" target="_blank" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-700 hover:bg-slate-100 transition" title="${t.card_sk_title}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                   </a>
                 ` : ''}
                 ${item.website ? `
-                  <a href="${item.website}" target="_blank" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 hover:bg-sky-100 font-semibold transition text-xs">
+                  <a href="${escapeHtml(safeUrl(item.website))}" target="_blank" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 hover:bg-sky-100 font-semibold transition text-xs">
                     ${t.card_website}
                     <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                   </a>
@@ -1295,35 +1335,35 @@
 
       // Render Table
       tableBody.innerHTML = filtered.map((item, idx) => `
-        <tr onclick="openProdiModal('${item.id}')" class="hover:bg-sky-50/50 cursor-pointer transition">
+        <tr data-prodi-id="${escapeHtml(item.id)}" class="hover:bg-sky-50/50 cursor-pointer transition">
           <td class="p-3.5 text-center text-slate-400 font-mono">${idx + 1}</td>
-          <td class="p-3.5 font-bold text-slate-900 group-hover:text-sky-700">${item.nama_prodi}</td>
+          <td class="p-3.5 font-bold text-slate-900 group-hover:text-sky-700">${escapeHtml(item.nama_prodi)}</td>
           <td class="p-3.5">
             <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${getJenjangBadgeColor(item.jenjang)}">
-              ${item.jenjang}
+              ${escapeHtml(item.jenjang)}
             </span>
           </td>
           <td class="p-3.5">
-            <span class="font-semibold text-slate-800">${item.fakultas_singkatan}</span>
-            <span class="text-slate-400 block text-[11px]">${item.fakultas}</span>
+            <span class="font-semibold text-slate-800">${escapeHtml(item.fakultas_singkatan)}</span>
+            <span class="text-slate-400 block text-[11px]">${escapeHtml(item.fakultas)}</span>
           </td>
-          <td class="p-3.5 text-slate-600 font-medium">${item.rumpun}</td>
-          <td class="p-3.5 text-slate-500 text-[11px]">${item.lokasi_kampus}</td>
+          <td class="p-3.5 text-slate-600 font-medium">${escapeHtml(item.rumpun)}</td>
+          <td class="p-3.5 text-slate-500 text-[11px]">${escapeHtml(item.lokasi_kampus)}</td>
           <td class="p-3.5">
             <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${getAccreditationBadgeClass(item.akreditasi)}">
-              ${item.akreditasi}
+              ${escapeHtml(item.akreditasi)}
             </span>
           </td>
           <td class="p-3.5">
             ${(item.akreditasi_internasional || []).length > 0 
-              ? `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 text-[10px]">${item.akreditasi_internasional.join(', ')}</span>` 
+              ? `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 text-[10px]">${escapeHtml(item.akreditasi_internasional.join(', '))}</span>` 
               : '<span class="text-slate-300">-</span>'}
           </td>
-          <td class="p-3.5 font-medium">${item.daya_tampung || '-'}</td>
+          <td class="p-3.5 font-medium">${escapeHtml(item.daya_tampung || '-')}</td>
           <td class="p-3.5 text-center" onclick="event.stopPropagation()">
             <div class="inline-flex items-center space-x-1">
-              ${item.website ? `<a href="${item.website}" target="_blank" class="p-1 text-sky-700 hover:text-sky-900" title="${t.card_website}"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>` : ''}
-              ${item.link_sk_akreditasi ? `<a href="${item.link_sk_akreditasi}" target="_blank" class="p-1 text-slate-500 hover:text-slate-800" title="${t.card_sk_title}"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></a>` : ''}
+              ${item.website ? `<a href="${escapeHtml(safeUrl(item.website))}" target="_blank" class="p-1 text-sky-700 hover:text-sky-900" title="${t.card_website}"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>` : ''}
+              ${item.link_sk_akreditasi ? `<a href="${escapeHtml(safeUrl(item.link_sk_akreditasi))}" target="_blank" class="p-1 text-slate-500 hover:text-slate-800" title="${t.card_sk_title}"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></a>` : ''}
             </div>
           </td>
         </tr>
