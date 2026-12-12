@@ -108,6 +108,17 @@ Daftar dokumen profil akademik fakultas dan panduan seleksi masuk UNS:
 
 ---
 
+## Run it
+
+No build step — it's a static site. Serve the folder over HTTP (the page loads `data/uns_prodi.json`, so opening `index.html` via `file://` won't load the data):
+
+```bash
+python -m http.server 8000
+# then open http://localhost:8000
+```
+
+To refresh the dataset, run `python scripts/fetch_uns_data.py`.
+
 ## Lisensi & Atribusi / License & Attribution
 
 Proyek ini dilisensikan di bawah [MIT License](LICENSE). Data mentah institusional merupakan hak milik publik **Universitas Sebelas Maret (UNS)** yang dipublikasikan secara terbuka melalui [spmb.uns.ac.id](https://spmb.uns.ac.id).
