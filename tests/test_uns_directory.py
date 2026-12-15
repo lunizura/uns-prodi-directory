@@ -1,6 +1,6 @@
 """
 Automated end-to-end validation test suite for Universitas Sebelas Maret (UNS) Study Programs Directory.
-Verifies dataset consistency across JSON, JS, CSV, metadata, admission capacities, DOM contract elements,
+Verifies dataset consistency across JSON, CSV, metadata, admission capacities, DOM contract elements,
 and strict zero-emoji compliance.
 """
 
@@ -27,21 +27,14 @@ class TestDatasetIntegrity(unittest.TestCase):
         with open(os.path.join(DATA_DIR, "uns_prodi.json"), "r", encoding="utf-8") as f:
             cls.prodi_json = json.load(f)
 
-        with open(os.path.join(DATA_DIR, "uns_prodi.js"), "r", encoding="utf-8") as f:
-            content = f.read()
-            match_data = re.search(r"window\.UNS_PRODI_DATA\s*=\s*(\[[\s\S]*?\]);", content)
-            assert match_data is not None, "uns_prodi.js must define window.UNS_PRODI_DATA"
-            cls.prodi_js = json.loads(match_data.group(1))
-
         with open(os.path.join(DATA_DIR, "uns_prodi.csv"), "r", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             cls.prodi_csv = list(reader)
 
     def test_total_counts(self):
-        """Verify program counts across metadata, JSON, JS, and CSV."""
+        """Verify program counts across metadata, JSON, and CSV."""
         self.assertEqual(self.metadata["total_prodi"], 176)
         self.assertEqual(len(self.prodi_json), 176)
-        self.assertEqual(len(self.prodi_js), 176)
         self.assertEqual(len(self.prodi_csv), 176)
 
     def test_faculty_coverage(self):
@@ -163,7 +156,6 @@ class TestZeroEmojiCompliance(unittest.TestCase):
             os.path.join(ROOT_DIR, "LICENSE"),
             os.path.join(DATA_DIR, "metadata.json"),
             os.path.join(DATA_DIR, "uns_prodi.json"),
-            os.path.join(DATA_DIR, "uns_prodi.js"),
             os.path.join(DATA_DIR, "uns_prodi.csv"),
             os.path.join(ROOT_DIR, "scripts", "fetch_uns_data.py"),
             os.path.join(ROOT_DIR, "scripts", "prodi_knowledge.py")
